@@ -1,0 +1,6 @@
+{
+  "name": "AnimeForge",
+  "description": "3D anime studio with 2D cel look, VRM characters, 25+ camera moves, 80+ poses, video recording, and AI Director powered by Gemini.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
