@@ -18,6 +18,9 @@ concurrency:
   group: android-build-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: write
+
 jobs:
   build-apk:
     name: Build AnimeForge APK
@@ -54,12 +57,16 @@ jobs:
           fi
 
       - name: Restore optional google-services.json secret
-        if: env.GOOGLE_SERVICES_JSON != ''
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         shell: bash
         run: |
-          printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+            echo "Restored app/google-services.json from secret."
+          else
+            echo "Using repository app/google-services.json."
+          fi
 
       - name: Ensure gradlew is executable
         run: chmod +x gradlew
@@ -67,7 +74,7 @@ jobs:
       - name: Build Debug APK
         run: ./gradlew :app:assembleDebug --stacktrace --no-daemon
 
-      - name: Rename Debug APK with version and SHA
+      - name: Rename Debug APK with SHA
         id: apk_name
         shell: bash
         run: |
@@ -86,7 +93,8 @@ jobs:
           if-no-files-found: error
 
       - name: Build Signed Release AAB & APK (optional)
-        if: ${{ (github.event.inputs.build_release == 'true' || startsWith(github.ref, 'refs/tags/v')) && env.KEYSTORE_BASE64 != '' }}
+        id: release_build
+        if: ${{ github.event.inputs.build_release == 'true' || startsWith(github.ref, 'refs/tags/v') }}
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
@@ -94,14 +102,18 @@ jobs:
           KEYSTORE_PATH: ${{ github.workspace }}/release-upload.jks
         shell: bash
         run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "No KEYSTORE_BASE64 secret configured; skipping release build."
+            echo "built=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           echo "$KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_PATH"
           ./gradlew :app:bundleRelease :app:assembleRelease --stacktrace --no-daemon
           rm -f "$KEYSTORE_PATH"
+          echo "built=true" >> "$GITHUB_OUTPUT"
 
       - name: Upload Release Artifacts (when built)
-        if: ${{ (github.event.inputs.build_release == 'true' || startsWith(github.ref, 'refs/tags/v')) && env.KEYSTORE_BASE64 != '' }}
-        env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        if: ${{ steps.release_build.outputs.built == 'true' }}
         uses: actions/upload-artifact@v4
         with:
           name: AnimeForge-Release-Bundle
@@ -111,11 +123,9 @@ jobs:
           retention-days: 30
           if-no-files-found: warn
 
-      - name: Attach Debug APK to GitHub Release (on v* tags)
+      - name: Attach APK to GitHub Release (on v* tags)
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
-        permissions:
-          contents: write
         with:
           files: |
             ${{ steps.apk_name.outputs.debug_apk }}
