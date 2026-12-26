@@ -127,6 +127,15 @@ fun StudioWebView(
                     val uri = request?.url ?: return false
                     return uri.scheme != "file" && uri.scheme != "blob" && uri.scheme != "data" && uri.scheme != "https"
                 }
+
+                override fun onRenderProcessGone(
+                    view: WebView?,
+                    detail: android.webkit.RenderProcessGoneDetail?
+                ): Boolean {
+                    onToast("3D renderer recovered — reloading scene")
+                    view?.post { view.reload() }
+                    return true
+                }
             }
 
             webChromeClient = object : WebChromeClient() {

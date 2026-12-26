@@ -1,6 +1,92 @@
 <!DOCTYPE html>
 <html lang="en">
-<head>
+<head><script id="af-webgl-guard">(function(){
+  if(window.__AF_WEBGL_GUARD__)return;window.__AF_WEBGL_GUARD__=true;
+  function patchGL(proto){
+    if(!proto||proto.__afPatched)return;proto.__afPatched=true;
+    var texMeta=new WeakMap();
+    var boundTex=new WeakMap();
+    var oBind=proto.bindTexture;
+    if(oBind)proto.bindTexture=function(target,tex){
+      var m=boundTex.get(this);if(!m){m={};boundTex.set(this,m);}
+      m[target]=tex||null;
+      return oBind.call(this,target,tex);
+    };
+    var oTex2D=proto.texImage2D;
+    if(oTex2D)proto.texImage2D=function(){
+      try{
+        var target=arguments[0],w=0,h=0,internal=arguments[2];
+        if(arguments.length>=9){w=arguments[3]|0;h=arguments[4]|0;}
+        else if(arguments.length===6&&arguments[5]){
+          var src=arguments[5];
+          w=src.videoWidth||src.naturalWidth||src.width||0;
+          h=src.videoHeight||src.naturalHeight||src.height||0;
+        }
+        var m=boundTex.get(this);
+        var tex=m&&m[target];
+        if(tex){texMeta.set(tex,{w:w,h:h,internal:internal});}
+        if(arguments.length>=9&&(w<=0||h<=0))return;
+        return oTex2D.apply(this,arguments);
+      }catch(e){return;}
+    };
+    var oMip=proto.generateMipmap;
+    if(oMip)proto.generateMipmap=function(target){
+      try{
+        var m=boundTex.get(this),tex=m&&m[target];
+        if(!tex)return;
+        var info=texMeta.get(tex);
+        if(info){
+          if(info.w<=0||info.h<=0)return;
+          var isGL2=typeof WebGL2RenderingContext!=='undefined'&&this instanceof WebGL2RenderingContext;
+          var isPOT=function(n){return n>0&&(n&(n-1))===0;};
+          if(!isGL2&&(!isPOT(info.w)||!isPOT(info.h)))return;
+        }
+        if(this.getError)this.getError();
+        return oMip.call(this,target);
+      }catch(e){return;}
+    };
+    var oBuf=proto.bufferData;
+    if(oBuf)proto.bufferData=function(target,data,usage){
+      if(data===null||data===undefined)return;
+      if(typeof data==='number'&&data<=0)return;
+      if(typeof data!=='number'&&data.byteLength===0)return;
+      try{
+        if(this.getError)this.getError();
+        return oBuf.apply(this,arguments);
+      }catch(e){return;}
+    };
+    var oDA=proto.drawArrays;
+    if(oDA)proto.drawArrays=function(mode,first,count){
+      if(!(count>0))return;
+      return oDA.call(this,mode,first,count);
+    };
+    var oDE=proto.drawElements;
+    if(oDE)proto.drawElements=function(mode,count,type,offset){
+      if(!(count>0))return;
+      return oDE.call(this,mode,count,type,offset);
+    };
+    var oDAI=proto.drawArraysInstanced;
+    if(oDAI)proto.drawArraysInstanced=function(mode,first,count,prim){
+      if(!(count>0)||!(prim>0))return;
+      return oDAI.call(this,mode,first,count,prim);
+    };
+    var oDEI=proto.drawElementsInstanced;
+    if(oDEI)proto.drawElementsInstanced=function(mode,count,type,offset,prim){
+      if(!(count>0)||!(prim>0))return;
+      return oDEI.call(this,mode,count,type,offset,prim);
+    };
+  }
+  if(typeof WebGLRenderingContext!=='undefined')patchGL(WebGLRenderingContext.prototype);
+  if(typeof WebGL2RenderingContext!=='undefined')patchGL(WebGL2RenderingContext.prototype);
+  var oGetCtx=HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext=function(type,attrs){
+    if((type==='webgl'||type==='webgl2'||type==='experimental-webgl')){
+      if(this.width===0)this.width=320;
+      if(this.height===0)this.height=180;
+    }
+    return oGetCtx.call(this,type,attrs);
+  };
+})();</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AnimeForge Studio</title>
